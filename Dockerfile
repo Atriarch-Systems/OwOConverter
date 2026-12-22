@@ -1,6 +1,6 @@
 # Use Microsoft's official build .NET image.
 # https://hub.docker.com/_/microsoft-dotnet-sdk/
-FROM mcr.microsoft.com/dotnet/sdk:9.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /app
 
 # Build arguments for private NuGet feed
@@ -38,13 +38,13 @@ COPY UwUConverter.Test/ ./UwUConverter.Test/
 # Build a release artifact from the src directory
 RUN dotnet publish "./src/UwUConverter.csproj" -c Release -o out
 
-# Use Microsoft's official runtime .NET image.
-# https://hub.docker.com/_/microsoft-dotnet-aspnet/
-FROM mcr.microsoft.com/dotnet/aspnet:9.0 AS base
+# Microsoft's chiseled runtime image: no shell and no package manager.
+# https://github.com/dotnet/dotnet-docker/blob/main/documentation/ubuntu-chiseled.md
+FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled-extra AS base
 WORKDIR /app
 COPY --from=build /app/out ./
-RUN groupadd -g 1001 appuser && useradd -u 1001 -g appuser -s /bin/bash -m appuser
-USER appuser
+# The image's built-in non-root user, by number so Kubernetes can check it.
+USER 1654
 EXPOSE 8080
 ENV ASPNETCORE_HTTP_PORTS=8080
 
