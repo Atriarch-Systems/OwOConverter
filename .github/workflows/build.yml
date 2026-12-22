@@ -27,6 +27,8 @@ jobs:
       with:
         driver: docker-container
         install: true
+        # A bridged builder hangs on restores from nuget.org on these runners.
+        driver-opts: network=host
     
     - name: Build and test
       uses: docker/build-push-action@v5
@@ -36,10 +38,6 @@ jobs:
         target: build
         platforms: linux/amd64
         push: false
-        build-args: |
-          NUGET_FEED_URL=${{ secrets.NUGET_FEED_URL }}
-          NUGET_USER=${{ secrets.NUGET_USERNAME }}
-          NUGET_PASS=${{ secrets.NUGET_PASSWORD }}
         load: true
         tags: uwuconverter-test:latest
     
@@ -48,42 +46,16 @@ jobs:
         docker run --rm uwuconverter-test:latest \
           dotnet test "./UwUConverter.Test/UwUConverter.Tests.csproj" --no-restore --verbosity minimal
 
+  # Signs in to the registry with this job's GitHub identity. The registry's rule
+  # names this file, this branch and the commit below, so change them together.
   build-and-push:
     needs: test
-    runs-on: [self-hosted, arc-amd64]
-    
-    steps:
-    - uses: actions/checkout@v4
-    
-    - name: Set up QEMU
-      uses: docker/setup-qemu-action@v3
-    
-    - name: Set up Docker Buildx  
-      uses: docker/setup-buildx-action@v3
-      with:
-        driver: docker-container
-        install: true
-    
-    - name: Log in to Docker Registry
-      uses: docker/login-action@v3
-      with:
-        registry: ${{ secrets.DOCKER_REGISTRY }}
-        username: ${{ secrets.DOCKER_USERNAME }}
-        password: ${{ secrets.DOCKER_PASSWORD }}
-    
-    - name: Build and push to registry
-      uses: docker/build-push-action@v5
-      with:
-        context: .
-        file: ${{ env.DOCKERFILE_PATH }}
-        platforms: linux/amd64
-        push: true
-        build-args: |
-          NUGET_FEED_URL=${{ secrets.NUGET_FEED_URL }}
-          NUGET_USER=${{ secrets.NUGET_USERNAME }}
-          NUGET_PASS=${{ secrets.NUGET_PASSWORD }}
-        tags: |
-          ${{ secrets.DOCKER_REGISTRY }}/${{ env.IMAGE_NAME }}:v1.0.${{ github.run_number }}
+    permissions:
+      contents: read
+      id-token: write
+    uses: Atriarch-Systems/Atriarch.Actions.Public/.github/workflows/publish-image.yml@5ab5ccd86dfa96f6d82e0e21134237948f7f125e
+    with:
+      image: uwu-converter
 
   update-gitops:
     needs: build-and-push
