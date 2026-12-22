@@ -11,7 +11,7 @@ env:
 
 jobs:
   test:
-    runs-on: [self-hosted, arc-pi]
+    runs-on: [self-hosted, arc-amd64]
     
     steps:
     - uses: actions/checkout@v4
@@ -24,6 +24,8 @@ jobs:
       with:
         driver: docker-container
         install: true
+        # A bridged builder hangs on restores from nuget.org on these runners.
+        driver-opts: network=host
     
     - name: Build and test
       uses: docker/build-push-action@v5
@@ -33,10 +35,6 @@ jobs:
         target: build
         platforms: linux/amd64
         push: false
-        build-args: |
-          NUGET_FEED_URL=${{ secrets.NUGET_FEED_URL }}
-          NUGET_USER=${{ secrets.NUGET_USERNAME }}
-          NUGET_PASS=${{ secrets.NUGET_PASSWORD }}
         load: true
         tags: uwuconverter-test:latest
     
@@ -47,7 +45,7 @@ jobs:
 
   build-validation:
     needs: test
-    runs-on: [self-hosted, arc-pi]
+    runs-on: [self-hosted, arc-amd64]
     
     steps:
     - uses: actions/checkout@v4
@@ -60,6 +58,8 @@ jobs:
       with:
         driver: docker-container
         install: true
+        # A bridged builder hangs on restores from nuget.org on these runners.
+        driver-opts: network=host
     
     - name: Build (validation only - no push)
       uses: docker/build-push-action@v5
@@ -68,22 +68,21 @@ jobs:
         file: ${{ env.DOCKERFILE_PATH }}
         platforms: linux/amd64
         push: false
-        build-args: |
-          NUGET_FEED_URL=${{ secrets.NUGET_FEED_URL }}
-          NUGET_USER=${{ secrets.NUGET_USERNAME }}
-          NUGET_PASS=${{ secrets.NUGET_PASSWORD }}
         tags: |
           ${{ vars.IMAGE_NAME }}:pr-${{ github.event.number }}
 
   notify-discord:
     if: always()  # Run regardless of previous job status
     needs: [test, build-validation]
-    runs-on: [self-hosted, arc-pi]
+    runs-on: [self-hosted, arc-amd64]
     
     steps:
     - name: Notify Discord on Success
       if: needs.test.result == 'success' && needs.build-validation.result == 'success'
+      env:
+        TITLE: ${{ github.event.pull_request.title }}
       run: |
+        PR_TITLE="$(jq --null-input --arg title "$TITLE" '$title')"
         curl -H "Content-Type: application/json" \
              -d '{
                "embeds": [{
@@ -103,7 +102,7 @@ jobs:
                    },
                    {
                      "name": "PR Title",
-                     "value": "${{ github.event.pull_request.title }}",
+                     "value": '"$PR_TITLE"',
                      "inline": false
                    },
                    {
@@ -119,7 +118,10 @@ jobs:
     
     - name: Notify Discord on Failure
       if: needs.test.result == 'failure' || needs.build-validation.result == 'failure'
+      env:
+        TITLE: ${{ github.event.pull_request.title }}
       run: |
+        PR_TITLE="$(jq --null-input --arg title "$TITLE" '$title')"
         curl -H "Content-Type: application/json" \
              -d '{
                "embeds": [{
@@ -139,7 +141,7 @@ jobs:
                    },
                    {
                      "name": "PR Title",
-                     "value": "${{ github.event.pull_request.title }}",
+                     "value": '"$PR_TITLE"',
                      "inline": false
                    },
                    {
